@@ -1,0 +1,76 @@
+README.md: 1.15kB [00:00, 480kB/s]
+C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\huggingface_hub\file_download.py:130: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\tanis\.cache\huggingface\hub\datasets--bentrevett--multi30k. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+train.jsonl: 4.60MB [00:01, 4.04MB/s]
+val.jsonl: 164kB [00:00, 2.59MB/s]
+test.jsonl: 156kB [00:00, 2.38MB/s]
+Generating train split: 100%|███████████████████████████████████████| 29000/29000 [00:00<00:00, 196767.56 examples/s]
+Generating validation split: 100%|█████████████████████████████████████| 1014/1014 [00:00<00:00, 44437.04 examples/s]
+Generating test split: 100%|███████████████████████████████████████████| 1000/1000 [00:00<00:00, 48916.02 examples/s]
+Traceback (most recent call last):
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\train.py", line 530, in <module>
+    run_training_experiment()
+    ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\train.py", line 514, in run_training_experiment
+    train_loss = run_epoch(
+        train_loader, model, loss_fn, optimizer, scheduler, epoch, True, config["device"]
+    )
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\train.py", line 193, in run_epoch
+    logits = model(src, tgt_in, src_mask, tgt_mask)
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1776, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1787, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\model.py", line 624, in forward
+    memory = self.encode(src, src_mask)
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\model.py", line 579, in encode
+    return self.encoder(src_emb, src_mask)
+           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1776, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1787, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\model.py", line 391, in forward
+    x = layer(x, mask)
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1776, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1787, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\model.py", line 308, in forward
+    ff_output = self.feed_forward(x)
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1776, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1787, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\tanis\DA6401-A3\da6401_assignment_3\model.py", line 267, in forward
+    return self.linear2(self.dropout(F.relu(self.linear1(x))))
+                        ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1776, in _wrapped_call_impl
+    return self._call_impl(*args, **kwargs)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\module.py", line 1787, in _call_impl
+    return forward_call(*args, **kwargs)
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\modules\dropout.py", line 73, in forward
+    return F.dropout(input, self.p, self.training, self.inplace)
+           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\site-packages\torch\nn\functional.py", line 1441, in dropout
+    _VF.dropout_(input, p, training) if inplace else _VF.dropout(input, p, training)
+                                                     ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+KeyboardInterrupt
+Exception ignored on threading shutdown:
+Traceback (most recent call last):
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\threading.py", line 1536, in _shutdown
+    atexit_call()
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\threading.py", line 1507, in <lambda>
+    _threading_atexits.append(lambda: func(*arg, **kwargs))
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\thread.py", line 31, in _python_exit
+    t.join()
+  File "C:\Users\tanis\AppData\Local\Programs\Python\Python313\Lib\threading.py", line 1094, in join
+    self._handle.join(timeout)
+KeyboardInterrupt:

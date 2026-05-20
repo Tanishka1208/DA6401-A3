@@ -1,0 +1,28 @@
+{
+  "os":  "Windows-11-10.0.26200-SP0",
+  "python":  "CPython 3.13.6",
+  "startedAt":  "2026-05-11T08:46:23.803772Z",
+  "program":  "C:\\Users\\tanis\\DA6401-A3\\da6401_assignment_3\\train.py",
+  "codePath":  "train.py",
+  "codePathLocal":  "train.py",
+  "git":  {
+    "remote":  "https://github.com/Tanishka1208/DA6401-A3.git",
+    "commit":  "1a82b04b6d5ea6e1bf7fcc0a1df360b7b0abdd3d"
+  },
+  "email":  "na22b076@smail.iitm.ac.in",
+  "root":  "C:\\Users\\tanis\\DA6401-A3\\da6401_assignment_3",
+  "host":  "LAPTOP-AM53PO7B",
+  "executable":  "C:\\Users\\tanis\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+  "cpu_count":  6,
+  "cpu_count_logical":  12,
+  "disk":  {
+    "/":  {
+      "total":  "403396620288",
+      "used":  "365915508736"
+    }
+  },
+  "memory":  {
+    "total":  "6280437760"
+  },
+  "writerId":  "ix78e7asg3xnt8vgiglgyrjdvkpd9m5m"
+}

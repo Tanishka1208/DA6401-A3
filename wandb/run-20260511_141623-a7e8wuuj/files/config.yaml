@@ -1,0 +1,72 @@
+_wandb:
+    value:
+        cli_version: 0.25.0
+        e:
+            ix78e7asg3xnt8vgiglgyrjdvkpd9m5m:
+                codePath: train.py
+                codePathLocal: train.py
+                cpu_count: 6
+                cpu_count_logical: 12
+                disk:
+                    /:
+                        total: "403396620288"
+                        used: "365915508736"
+                email: na22b076@smail.iitm.ac.in
+                executable: C:\Users\tanis\AppData\Local\Programs\Python\Python313\python.exe
+                git:
+                    commit: 1a82b04b6d5ea6e1bf7fcc0a1df360b7b0abdd3d
+                    remote: https://github.com/Tanishka1208/DA6401-A3.git
+                host: LAPTOP-AM53PO7B
+                memory:
+                    total: "6280437760"
+                os: Windows-11-10.0.26200-SP0
+                program: C:\Users\tanis\DA6401-A3\da6401_assignment_3\train.py
+                python: CPython 3.13.6
+                root: C:\Users\tanis\DA6401-A3\da6401_assignment_3
+                startedAt: "2026-05-11T08:46:23.803772Z"
+                writerId: ix78e7asg3xnt8vgiglgyrjdvkpd9m5m
+        m: []
+        python_version: 3.13.6
+        t:
+            "1":
+                - 1
+                - 33
+                - 49
+                - 51
+                - 105
+            "2":
+                - 1
+                - 33
+                - 49
+                - 51
+                - 105
+            "3":
+                - 16
+            "4": 3.13.6
+            "5": 0.25.0
+            "8":
+                - 3
+            "12": 0.25.0
+            "13": windows-amd64
+"N":
+    value: 6
+batch_size:
+    value: 32
+checkpoint_path:
+    value: checkpoint.pt
+d_ff:
+    value: 2048
+d_model:
+    value: 512
+device:
+    value: cpu
+dropout:
+    value: 0.1
+num_epochs:
+    value: 10
+num_heads:
+    value: 8
+smoothing:
+    value: 0.1
+warmup_steps:
+    value: 4000
