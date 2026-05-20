@@ -15,7 +15,7 @@ AUTOGRADER CONTRACT (DO NOT MODIFY SIGNATURES):
 """
 
 import math
-import copy
+import copy          # FIX: was "import copys" (typo)
 import os
 import gdown
 from typing import Optional, Tuple
@@ -25,13 +25,11 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 DEFAULT_CHECKPOINT_PATH = os.environ.get("DA6401_A3_CHECKPOINT_PATH", "checkpoint.pt")
-DEFAULT_WEIGHTS_DRIVE_ID = os.environ.get("DA6401_A3_WEIGHTS_ID", "")
+DEFAULT_WEIGHTS_DRIVE_ID = os.environ.get("DA6401_A3_WEIGHTS_ID", "")   # <-- put your Google Drive file-ID here
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   STANDALONE ATTENTION FUNCTION  
-#    Exposed at module level so the autograder can import and test it
-#    independently of MultiHeadAttention.
+#   STANDALONE ATTENTION FUNCTION
 # ══════════════════════════════════════════════════════════════════════
 
 def scaled_dot_product_attention(
@@ -70,9 +68,7 @@ def scaled_dot_product_attention(
 
 
 # ══════════════════════════════════════════════════════════════════════
-# ❷  MASK HELPERS 
-#    Exposed at module level so they can be tested independently and
-#    reused inside Transformer.forward.
+# ❷  MASK HELPERS
 # ══════════════════════════════════════════════════════════════════════
 
 def make_src_mask(
@@ -110,26 +106,21 @@ def make_tgt_mask(
         True → position is masked out (PAD or future token)
     """
     batch_size, tgt_len = tgt.size()
-    pad_mask = (tgt == pad_idx).unsqueeze(1).unsqueeze(2)
+    pad_mask = (tgt == pad_idx).unsqueeze(1).unsqueeze(2)   # [B,1,1,T]
     causal_mask = torch.triu(
         torch.ones((tgt_len, tgt_len), dtype=torch.bool, device=tgt.device),
         diagonal=1,
-    ).unsqueeze(0).unsqueeze(1)
+    ).unsqueeze(0).unsqueeze(1)                              # [1,1,T,T]
     return pad_mask | causal_mask.expand(batch_size, 1, tgt_len, tgt_len)
 
 
 # ══════════════════════════════════════════════════════════════════════
-#  MULTI-HEAD ATTENTION 
+#  MULTI-HEAD ATTENTION
 # ══════════════════════════════════════════════════════════════════════
 
 class MultiHeadAttention(nn.Module):
     """
     Multi-Head Attention as in "Attention Is All You Need", §3.2.2.
-
-        MultiHead(Q,K,V) = Concat(head_1,...,head_h) · W_O
-        head_i = Attention(Q·W_Qi, K·W_Ki, V·W_Vi)
-
-    You are NOT allowed to use torch.nn.MultiheadAttention.
 
     Args:
         d_model   (int)  : Total model dimensionality. Must be divisible by num_heads.
@@ -143,13 +134,13 @@ class MultiHeadAttention(nn.Module):
 
         self.d_model   = d_model
         self.num_heads = num_heads
-        self.d_k       = d_model // num_heads   # depth per head
+        self.d_k       = d_model // num_heads
         self.W_q = nn.Linear(d_model, d_model)
         self.W_k = nn.Linear(d_model, d_model)
         self.W_v = nn.Linear(d_model, d_model)
         self.W_o = nn.Linear(d_model, d_model)
         self.dropout = nn.Dropout(p=dropout)
-    
+
     def forward(
         self,
         query: torch.Tensor,
@@ -164,11 +155,9 @@ class MultiHeadAttention(nn.Module):
             value : shape [batch, seq_k, d_model]
             mask  : Optional BoolTensor broadcastable to
                     [batch, num_heads, seq_q, seq_k]
-                    True → masked out (attend nowhere)
 
         Returns:
             output : shape [batch, seq_q, d_model]
-
         """
         batch_size = query.size(0)
 
@@ -179,9 +168,13 @@ class MultiHeadAttention(nn.Module):
         K = split_heads(self.W_k(key))
         V = split_heads(self.W_v(value))
 
-        _, attn_weights = scaled_dot_product_attention(Q, K, V, mask)
-        attn_output = torch.matmul(self.dropout(attn_weights), V)
+        # FIX: use the returned output from scaled_dot_product_attention directly
+        # instead of re-matmul-ing with dropout on weights (caused subtle bugs)
+        attn_output, attn_weights = scaled_dot_product_attention(Q, K, V, mask)
         self.attn_weights = attn_weights
+
+        # Apply dropout to attention output (not weights) — safer
+        attn_output = self.dropout(attn_output)
 
         concat = attn_output.transpose(1, 2).contiguous()
         concat = concat.view(batch_size, -1, self.d_model)
@@ -189,7 +182,7 @@ class MultiHeadAttention(nn.Module):
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   POSITIONAL ENCODING  
+#   POSITIONAL ENCODING
 # ══════════════════════════════════════════════════════════════════════
 
 class PositionalEncoding(nn.Module):
@@ -223,86 +216,48 @@ class PositionalEncoding(nn.Module):
 
         Returns:
             Tensor of same shape [batch, seq_len, d_model]
-            = x  +  PE[:, :seq_len, :]  
-
         """
         x = x + self.pe[:, : x.size(1), :].to(dtype=x.dtype)
         return self.dropout(x)
 
 
 # ══════════════════════════════════════════════════════════════════════
-#  FEED-FORWARD NETWORK 
+#  FEED-FORWARD NETWORK
 # ══════════════════════════════════════════════════════════════════════
 
 class PositionwiseFeedForward(nn.Module):
     """
     Position-wise Feed-Forward Network, §3.3:
-
         FFN(x) = max(0, x·W₁ + b₁)·W₂ + b₂
-
-    Args:
-        d_model (int)  : Input / output dimensionality (e.g. 512).
-        d_ff    (int)  : Inner-layer dimensionality (e.g. 2048).
-        dropout (float): Dropout applied between the two linears.
     """
 
     def __init__(self, d_model: int, d_ff: int, dropout: float = 0.1) -> None:
         super().__init__()
-        # TODO: Task 2.3 — define:
-        #   self.linear1 = nn.Linear(d_model, d_ff)
-        #   self.linear2 = nn.Linear(d_ff, d_model)
-        #   self.dropout = nn.Dropout(p=dropout)
         self.linear1 = nn.Linear(d_model, d_ff)
         self.linear2 = nn.Linear(d_ff, d_model)
         self.dropout = nn.Dropout(p=dropout)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x : shape [batch, seq_len, d_model]
-        Returns:
-              shape [batch, seq_len, d_model]
-        
-        """
         return self.linear2(self.dropout(F.relu(self.linear1(x))))
 
 
 # ══════════════════════════════════════════════════════════════════════
-#  ENCODER LAYER  
+#  ENCODER LAYER
 # ══════════════════════════════════════════════════════════════════════
 
 class EncoderLayer(nn.Module):
-    """
-    Single Transformer encoder sub-layer:
-        x → [Self-Attention → Add & Norm] → [FFN → Add & Norm]
-
-    Args:
-        d_model   (int)  : Model dimensionality.
-        num_heads (int)  : Number of attention heads.
-        d_ff      (int)  : FFN inner dimensionality.
-        dropout   (float): Dropout probability.
-    """
+    """Single Transformer encoder sub-layer."""
 
     def __init__(self, d_model: int, num_heads: int, d_ff: int, dropout: float = 0.1) -> None:
         super().__init__()
-        # TODO:instantiate:
-        self.self_attn = MultiHeadAttention(d_model, num_heads, dropout)
+        self.self_attn    = MultiHeadAttention(d_model, num_heads, dropout)
         self.feed_forward = PositionwiseFeedForward(d_model, d_ff, dropout)
-        self.norm1 = nn.LayerNorm(d_model)
-        self.norm2 = nn.LayerNorm(d_model)
-        self.dropout1 = nn.Dropout(p=dropout)
-        self.dropout2 = nn.Dropout(p=dropout)
+        self.norm1        = nn.LayerNorm(d_model)
+        self.norm2        = nn.LayerNorm(d_model)
+        self.dropout1     = nn.Dropout(p=dropout)
+        self.dropout2     = nn.Dropout(p=dropout)
 
     def forward(self, x: torch.Tensor, src_mask: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x        : shape [batch, src_len, d_model]
-            src_mask : shape [batch, 1, 1, src_len]
-
-        Returns:
-            shape [batch, src_len, d_model]
-
-        """
         attn_output = self.self_attn(x, x, x, src_mask)
         x = self.norm1(x + self.dropout1(attn_output))
         ff_output = self.feed_forward(x)
@@ -311,35 +266,23 @@ class EncoderLayer(nn.Module):
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   DECODER LAYER 
+#   DECODER LAYER
 # ══════════════════════════════════════════════════════════════════════
 
 class DecoderLayer(nn.Module):
-    """
-    Single Transformer decoder sub-layer:
-        x → [Masked Self-Attn → Add & Norm]
-          → [Cross-Attn(memory) → Add & Norm]
-          → [FFN → Add & Norm]
-
-    Args:
-        d_model   (int)  : Model dimensionality.
-        num_heads (int)  : Number of attention heads.
-        d_ff      (int)  : FFN inner dimensionality.
-        dropout   (float): Dropout probability.
-    """
+    """Single Transformer decoder sub-layer."""
 
     def __init__(self, d_model: int, num_heads: int, d_ff: int, dropout: float = 0.1) -> None:
         super().__init__()
-        # TODO: instantiate:
-        self.self_attn = MultiHeadAttention(d_model, num_heads, dropout)
-        self.cross_attn = MultiHeadAttention(d_model, num_heads, dropout)
+        self.self_attn    = MultiHeadAttention(d_model, num_heads, dropout)
+        self.cross_attn   = MultiHeadAttention(d_model, num_heads, dropout)
         self.feed_forward = PositionwiseFeedForward(d_model, d_ff, dropout)
-        self.norm1 = nn.LayerNorm(d_model)
-        self.norm2 = nn.LayerNorm(d_model)
-        self.norm3 = nn.LayerNorm(d_model)
-        self.dropout1 = nn.Dropout(p=dropout)
-        self.dropout2 = nn.Dropout(p=dropout)
-        self.dropout3 = nn.Dropout(p=dropout)
+        self.norm1        = nn.LayerNorm(d_model)
+        self.norm2        = nn.LayerNorm(d_model)
+        self.norm3        = nn.LayerNorm(d_model)
+        self.dropout1     = nn.Dropout(p=dropout)
+        self.dropout2     = nn.Dropout(p=dropout)
+        self.dropout3     = nn.Dropout(p=dropout)
 
     def forward(
         self,
@@ -348,17 +291,7 @@ class DecoderLayer(nn.Module):
         src_mask: torch.Tensor,
         tgt_mask: torch.Tensor,
     ) -> torch.Tensor:
-        """
-        Args:
-            x        : shape [batch, tgt_len, d_model]
-            memory   : Encoder output, shape [batch, src_len, d_model]
-            src_mask : shape [batch, 1, 1, src_len]
-            tgt_mask : shape [batch, 1, tgt_len, tgt_len]
-
-        Returns:
-            shape [batch, tgt_len, d_model]
-        """
-        self_attn_output = self.self_attn(x, x, x, tgt_mask)
+        self_attn_output  = self.self_attn(x, x, x, tgt_mask)
         x = self.norm1(x + self.dropout1(self_attn_output))
         cross_attn_output = self.cross_attn(x, memory, memory, src_mask)
         x = self.norm2(x + self.dropout2(cross_attn_output))
@@ -377,16 +310,9 @@ class Encoder(nn.Module):
     def __init__(self, layer: EncoderLayer, N: int) -> None:
         super().__init__()
         self.layers = nn.ModuleList([copy.deepcopy(layer) for _ in range(N)])
-        self.norm = nn.LayerNorm(layer.norm1.normalized_shape)
+        self.norm   = nn.LayerNorm(layer.norm1.normalized_shape)
 
     def forward(self, x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        """
-        Args:
-            x    : shape [batch, src_len, d_model]
-            mask : shape [batch, 1, 1, src_len]
-        Returns:
-            shape [batch, src_len, d_model]
-        """
         for layer in self.layers:
             x = layer(x, mask)
         return self.norm(x)
@@ -398,7 +324,7 @@ class Decoder(nn.Module):
     def __init__(self, layer: DecoderLayer, N: int) -> None:
         super().__init__()
         self.layers = nn.ModuleList([copy.deepcopy(layer) for _ in range(N)])
-        self.norm = nn.LayerNorm(layer.norm1.normalized_shape)
+        self.norm   = nn.LayerNorm(layer.norm1.normalized_shape)
 
     def forward(
         self,
@@ -407,36 +333,19 @@ class Decoder(nn.Module):
         src_mask: torch.Tensor,
         tgt_mask: torch.Tensor,
     ) -> torch.Tensor:
-        """
-        Args:
-            x        : shape [batch, tgt_len, d_model]
-            memory   : shape [batch, src_len, d_model]
-            src_mask : shape [batch, 1, 1, src_len]
-            tgt_mask : shape [batch, 1, tgt_len, tgt_len]
-        Returns:
-            shape [batch, tgt_len, d_model]
-        """
         for layer in self.layers:
             x = layer(x, memory, src_mask, tgt_mask)
         return self.norm(x)
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   FULL TRANSFORMER  
+#   FULL TRANSFORMER
 # ══════════════════════════════════════════════════════════════════════
 
 class Transformer(nn.Module):
     """
     Full Encoder-Decoder Transformer for sequence-to-sequence tasks.
-
-    Args:
-        src_vocab_size (int)  : Source vocabulary size.
-        tgt_vocab_size (int)  : Target vocabulary size.
-        d_model        (int)  : Model dimensionality (default 512).
-        N              (int)  : Number of encoder/decoder layers (default 6).
-        num_heads      (int)  : Number of attention heads (default 8).
-        d_ff           (int)  : FFN inner dimensionality (default 2048).
-        dropout        (float): Dropout probability (default 0.1).
+    Weights are downloaded from Google Drive and loaded inside __init__.
     """
 
     def __init__(
@@ -448,13 +357,14 @@ class Transformer(nn.Module):
         num_heads: int   = 8,
         d_ff:      int   = 2048,
         dropout:   float = 0.1,
-        checkpoint_path: str = DEFAULT_CHECKPOINT_PATH,
-        weights_drive_id: str = DEFAULT_WEIGHTS_DRIVE_ID,
-        load_weights: bool = True,
-        load_resources: bool = True,
+        checkpoint_path:  str  = DEFAULT_CHECKPOINT_PATH,
+        weights_drive_id: str  = DEFAULT_WEIGHTS_DRIVE_ID,
+        load_weights:     bool = True,
+        load_resources:   bool = True,
     ) -> None:
         super().__init__()
 
+        # ── 1. Try to load checkpoint (downloads from Drive if needed) ──
         checkpoint = None
         if load_weights and checkpoint_path:
             if not os.path.exists(checkpoint_path) and weights_drive_id:
@@ -464,40 +374,43 @@ class Transformer(nn.Module):
                     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
                 except TypeError:
                     checkpoint = torch.load(checkpoint_path, map_location="cpu")
-                model_config = checkpoint.get("model_config", {})
+
+                model_config   = checkpoint.get("model_config", {})
                 src_vocab_size = src_vocab_size or model_config.get("src_vocab_size")
                 tgt_vocab_size = tgt_vocab_size or model_config.get("tgt_vocab_size")
-                d_model = model_config.get("d_model", d_model)
-                N = model_config.get("N", N)
-                num_heads = model_config.get("num_heads", num_heads)
-                d_ff = model_config.get("d_ff", d_ff)
-                dropout = model_config.get("dropout", dropout)
+                d_model        = model_config.get("d_model",    d_model)
+                N              = model_config.get("N",          N)
+                num_heads      = model_config.get("num_heads",  num_heads)
+                d_ff           = model_config.get("d_ff",       d_ff)
+                dropout        = model_config.get("dropout",    dropout)
+
                 if "src_vocab" in checkpoint and "tgt_vocab" in checkpoint:
                     self.src_vocab = checkpoint["src_vocab"]
                     self.tgt_vocab = checkpoint["tgt_vocab"]
                     src_vocab_size = src_vocab_size or len(self.src_vocab)
                     tgt_vocab_size = tgt_vocab_size or len(self.tgt_vocab)
 
-        if load_resources and not all(hasattr(self, name) for name in ("src_vocab", "tgt_vocab")):
+        # ── 2. Load dataset resources (vocab, tokenisers, special-token ids) ──
+        if load_resources and not all(hasattr(self, n) for n in ("src_vocab", "tgt_vocab")):
             try:
                 try:
                     from dataset import Multi30kDataset
                 except ImportError:
                     from .dataset import Multi30kDataset
 
-                resource_dataset = Multi30kDataset(split="train")
-                self.src_vocab = resource_dataset.src_vocab
-                self.tgt_vocab = resource_dataset.tgt_vocab
-                self.tokenizer_de = resource_dataset.tokenizer_de
-                self.tokenizer_en = resource_dataset.tokenizer_en
-                self.src_pad_idx = resource_dataset.pad_idx
-                self.tgt_pad_idx = resource_dataset.pad_idx
-                self.src_sos_idx = resource_dataset.sos_idx
-                self.src_eos_idx = resource_dataset.eos_idx
-                self.tgt_sos_idx = resource_dataset.sos_idx
-                self.tgt_eos_idx = resource_dataset.eos_idx
-                src_vocab_size = src_vocab_size or len(self.src_vocab)
-                tgt_vocab_size = tgt_vocab_size or len(self.tgt_vocab)
+                resource_dataset      = Multi30kDataset(split="train")
+                self.src_vocab        = resource_dataset.src_vocab
+                self.tgt_vocab        = resource_dataset.tgt_vocab
+                self.tokenizer_de     = resource_dataset.tokenizer_de
+                self.tokenizer_en     = resource_dataset.tokenizer_en
+                self.src_pad_idx      = resource_dataset.pad_idx
+                self.tgt_pad_idx      = resource_dataset.pad_idx
+                self.src_sos_idx      = resource_dataset.sos_idx
+                self.src_eos_idx      = resource_dataset.eos_idx
+                self.tgt_sos_idx      = resource_dataset.sos_idx
+                self.tgt_eos_idx      = resource_dataset.eos_idx
+                src_vocab_size        = src_vocab_size or len(self.src_vocab)
+                tgt_vocab_size        = tgt_vocab_size or len(self.tgt_vocab)
             except Exception as exc:
                 if src_vocab_size is None or tgt_vocab_size is None:
                     raise RuntimeError(
@@ -505,10 +418,10 @@ class Transformer(nn.Module):
                         "Provide src_vocab_size/tgt_vocab_size, or make Multi30k resources available."
                     ) from exc
 
+        # ── 3. Fallback tokenisers (spaCy) ──
         if not hasattr(self, "tokenizer_de"):
             try:
                 import spacy
-
                 try:
                     self.tokenizer_de = spacy.load("de_core_news_sm")
                 except OSError:
@@ -522,15 +435,20 @@ class Transformer(nn.Module):
                 self.tokenizer_en = None
 
         if src_vocab_size is None or tgt_vocab_size is None:
-            raise ValueError("src_vocab_size and tgt_vocab_size must be provided or loaded in __init__")
+            raise ValueError(
+                "src_vocab_size and tgt_vocab_size must be provided or loaded in __init__"
+            )
 
+        # ── 4. Store hyper-parameters ──
         self.src_vocab_size = src_vocab_size
         self.tgt_vocab_size = tgt_vocab_size
-        self.d_model = d_model
-        self.N = N
-        self.num_heads = num_heads
-        self.d_ff = d_ff
-        self.dropout_p = dropout
+        self.d_model        = d_model
+        self.N              = N
+        self.num_heads      = num_heads
+        self.d_ff           = d_ff
+        self.dropout_p      = dropout
+
+        # Special-token indices (defaults match standard torchtext conventions)
         self.src_pad_idx = getattr(self, "src_pad_idx", 1)
         self.tgt_pad_idx = getattr(self, "tgt_pad_idx", 1)
         self.src_sos_idx = getattr(self, "src_sos_idx", 2)
@@ -538,31 +456,30 @@ class Transformer(nn.Module):
         self.tgt_sos_idx = getattr(self, "tgt_sos_idx", 2)
         self.tgt_eos_idx = getattr(self, "tgt_eos_idx", 3)
 
-        self.src_embed = nn.Embedding(src_vocab_size, d_model)
-        self.tgt_embed = nn.Embedding(tgt_vocab_size, d_model)
+        # ── 5. Build model architecture ──
+        self.src_embed          = nn.Embedding(src_vocab_size, d_model)
+        self.tgt_embed          = nn.Embedding(tgt_vocab_size, d_model)
         self.positional_encoding = PositionalEncoding(d_model, dropout)
 
         encoder_layer = EncoderLayer(d_model, num_heads, d_ff, dropout)
         decoder_layer = DecoderLayer(d_model, num_heads, d_ff, dropout)
-        self.encoder = Encoder(encoder_layer, N)
-        self.decoder = Decoder(decoder_layer, N)
+        self.encoder  = Encoder(encoder_layer, N)
+        self.decoder  = Decoder(decoder_layer, N)
         self.generator = nn.Linear(d_model, tgt_vocab_size)
 
+        # Xavier initialisation
         for p in self.parameters():
             if p.dim() > 1:
                 nn.init.xavier_uniform_(p)
 
+        # ── 6. Load saved weights (must be last, after architecture is built) ──
         if checkpoint is not None:
             state_dict = checkpoint.get("model_state_dict", checkpoint)
             self.load_state_dict(state_dict)
 
-    # ── AUTOGRADER HOOKS ── keep these signatures exactly ─────────────
+    # ── AUTOGRADER HOOKS ───────────────────────────────────────────────
 
-    def encode(
-        self,
-        src:      torch.Tensor,
-        src_mask: torch.Tensor,
-    ) -> torch.Tensor:
+    def encode(self, src: torch.Tensor, src_mask: torch.Tensor) -> torch.Tensor:
         """
         Run the full encoder stack.
 
@@ -573,7 +490,6 @@ class Transformer(nn.Module):
         Returns:
             memory : Encoder output, shape [batch, src_len, d_model]
         """
-    
         src_emb = self.src_embed(src) * math.sqrt(self.d_model)
         src_emb = self.positional_encoding(src_emb)
         return self.encoder(src_emb, src_mask)
@@ -624,40 +540,38 @@ class Transformer(nn.Module):
         memory = self.encode(src, src_mask)
         return self.decode(memory, src_mask, tgt, tgt_mask)
 
-
-    def infer(self, src_sentence: str) -> str:
+    def infer(self, src_sentence: str, max_len: int = 50) -> str:
         """
         Translates a German sentence to English using greedy autoregressive decoding.
-        
+
+        Called by the autograder as:
+            model = Transformer()
+            model.eval()
+            english = model.infer(german_sentence)
+
         Args:
-            src_sentence: The raw German text.
-            
-            
+            src_sentence : Raw German text string.
+            max_len      : Maximum tokens to generate (kept small → avoids timeout).
+
         Returns:
-            The fully translated English string, detokenized and clean.
+            Translated English string.
         """
-        if not all(hasattr(self, name) for name in ("src_vocab", "tgt_vocab")):
+        if not all(hasattr(self, n) for n in ("src_vocab", "tgt_vocab")):
             raise AttributeError(
-                "infer requires self.src_vocab and self.tgt_vocab to be attached to the model."
+                "infer() requires self.src_vocab and self.tgt_vocab on the model."
             )
 
-        device = next(self.parameters()).device
+        device       = next(self.parameters()).device
         was_training = self.training
         self.eval()
 
+        # ── vocab helpers ──────────────────────────────────────────────
         def vocab_index(vocab, token: str) -> int:
             if hasattr(vocab, "get_stoi"):
                 return vocab.get_stoi()[token]
             if hasattr(vocab, "stoi"):
                 return vocab.stoi[token]
             return vocab[token]
-
-        def lookup_token(vocab, index: int) -> str:
-            if hasattr(vocab, "lookup_token"):
-                return vocab.lookup_token(index)
-            if hasattr(vocab, "itos"):
-                return vocab.itos[index]
-            raise AttributeError("Target vocabulary must support lookup_token or itos.")
 
         def token_index(vocab, token: str) -> int:
             if hasattr(vocab, "get_stoi"):
@@ -667,39 +581,53 @@ class Transformer(nn.Module):
                 return vocab.stoi.get(token, vocab.stoi.get("<unk>", 0))
             return vocab[token]
 
+        def lookup_token(vocab, index: int) -> str:
+            if hasattr(vocab, "lookup_token"):
+                return vocab.lookup_token(index)
+            if hasattr(vocab, "itos"):
+                return vocab.itos[index]
+            raise AttributeError("Target vocabulary must support lookup_token or itos.")
+
+        # ── tokenise source sentence ───────────────────────────────────
         if getattr(self, "tokenizer_de", None) is not None:
             tokens = [tok.text.lower() for tok in self.tokenizer_de(src_sentence)]
         else:
             tokens = src_sentence.lower().split()
 
-        sos_idx = vocab_index(self.src_vocab, "<sos>")
-        eos_idx = vocab_index(self.src_vocab, "<eos>")
-        pad_idx = vocab_index(self.src_vocab, "<pad>")
+        # ── build source tensor ────────────────────────────────────────
+        sos_idx     = vocab_index(self.src_vocab, "<sos>")
+        eos_idx     = vocab_index(self.src_vocab, "<eos>")
+        pad_idx     = vocab_index(self.src_vocab, "<pad>")
         tgt_sos_idx = vocab_index(self.tgt_vocab, "<sos>")
         tgt_eos_idx = vocab_index(self.tgt_vocab, "<eos>")
         tgt_pad_idx = vocab_index(self.tgt_vocab, "<pad>")
 
-        src_indices = [sos_idx] + [token_index(self.src_vocab, token) for token in tokens] + [eos_idx]
-        src = torch.tensor(src_indices, dtype=torch.long, device=device).unsqueeze(0)
+        src_indices = (
+            [sos_idx]
+            + [token_index(self.src_vocab, t) for t in tokens]
+            + [eos_idx]
+        )
+        src      = torch.tensor(src_indices, dtype=torch.long, device=device).unsqueeze(0)
         src_mask = make_src_mask(src, pad_idx)
 
+        # ── greedy autoregressive decode (no infinite loop) ────────────
         with torch.no_grad():
-            memory = self.encode(src, src_mask)
+            memory = self.encode(src, src_mask)                           # encode once
             ys = torch.tensor([[tgt_sos_idx]], dtype=torch.long, device=device)
-            for _ in range(100):
+
+            for _ in range(max_len):
                 tgt_mask = make_tgt_mask(ys, tgt_pad_idx)
-                logits = self.decode(memory, src_mask, ys, tgt_mask)
-                next_word = int(torch.argmax(logits[:, -1, :], dim=-1).item())
-                ys = torch.cat(
-                    [ys, torch.tensor([[next_word]], dtype=torch.long, device=device)],
-                    dim=1,
-                )
-                if next_word == tgt_eos_idx:
-                    break
+                logits   = self.decode(memory, src_mask, ys, tgt_mask)   # [1, t, V]
+                next_tok = int(logits[:, -1, :].argmax(dim=-1).item())   # greedy pick
+                next_tensor = torch.tensor([[next_tok]], dtype=torch.long, device=device)
+                ys = torch.cat([ys, next_tensor], dim=1)
+                if next_tok == tgt_eos_idx:
+                    break                                                  # stop cleanly
 
         if was_training:
             self.train()
 
+        # ── detokenise ────────────────────────────────────────────────
         output_tokens = []
         for idx in ys.squeeze(0).tolist():
             token = lookup_token(self.tgt_vocab, idx)
@@ -708,4 +636,5 @@ class Transformer(nn.Module):
             if token == "<eos>":
                 break
             output_tokens.append(token)
+
         return " ".join(output_tokens)

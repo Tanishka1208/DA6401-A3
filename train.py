@@ -49,7 +49,7 @@ def _lookup_token(vocab, index: int) -> str:
     return str(index)
 
 
-def _tokens_from_indices(indices, vocab) -> list[str]:
+def _tokens_from_indices(indices, vocab) -> list:
     tokens = []
     for idx in indices:
         token = _lookup_token(vocab, int(idx))
@@ -61,12 +61,12 @@ def _tokens_from_indices(indices, vocab) -> list[str]:
     return tokens
 
 
-def _corpus_bleu(references: list[list[str]], hypotheses: list[list[str]]) -> float:
+def _corpus_bleu(references: list, hypotheses: list) -> float:
     if not hypotheses:
         return 0.0
 
     clipped = [0, 0, 0, 0]
-    totals = [0, 0, 0, 0]
+    totals  = [0, 0, 0, 0]
     ref_len = 0
     hyp_len = 0
 
@@ -74,10 +74,12 @@ def _corpus_bleu(references: list[list[str]], hypotheses: list[list[str]]) -> fl
         ref_len += len(ref)
         hyp_len += len(hyp)
         for n in range(1, 5):
-            hyp_ngrams = Counter(tuple(hyp[i : i + n]) for i in range(len(hyp) - n + 1))
-            ref_ngrams = Counter(tuple(ref[i : i + n]) for i in range(len(ref) - n + 1))
-            totals[n - 1] += sum(hyp_ngrams.values())
-            clipped[n - 1] += sum(min(count, ref_ngrams[gram]) for gram, count in hyp_ngrams.items())
+            hyp_ngrams = Counter(tuple(hyp[i: i + n]) for i in range(len(hyp) - n + 1))
+            ref_ngrams = Counter(tuple(ref[i: i + n]) for i in range(len(ref) - n + 1))
+            totals[n - 1]  += sum(hyp_ngrams.values())
+            clipped[n - 1] += sum(
+                min(count, ref_ngrams[gram]) for gram, count in hyp_ngrams.items()
+            )
 
     if hyp_len == 0:
         return 0.0
@@ -94,15 +96,12 @@ def _corpus_bleu(references: list[list[str]], hypotheses: list[list[str]]) -> fl
 
 
 # ══════════════════════════════════════════════════════════════════════
-#  LABEL SMOOTHING LOSS  
+#  LABEL SMOOTHING LOSS
 # ══════════════════════════════════════════════════════════════════════
 
 class LabelSmoothingLoss(nn.Module):
     """
-    Label smoothing as in "Attention Is All You Need"
-
-    Smoothed target distribution:
-        y_smooth = (1 - eps) * one_hot(y) + eps / (vocab_size - 1)
+    Label smoothing as in "Attention Is All You Need".
 
     Args:
         vocab_size (int)  : Number of output classes.
@@ -120,32 +119,32 @@ class LabelSmoothingLoss(nn.Module):
             raise ValueError("smoothing must be in [0, 1)")
 
         self.vocab_size = vocab_size
-        self.pad_idx = pad_idx
-        self.smoothing = smoothing
+        self.pad_idx    = pad_idx
+        self.smoothing  = smoothing
         self.confidence = 1.0 - smoothing
 
     def forward(self, logits: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
         """
         Args:
-            logits : shape [batch * tgt_len, vocab_size]  (raw model output)
-            target : shape [batch * tgt_len]              (gold token indices)
+            logits : shape [batch * tgt_len, vocab_size]
+            target : shape [batch * tgt_len]
 
         Returns:
             Scalar loss value.
         """
-        log_probs = torch.log_softmax(logits, dim=-1)
-        non_pad = target.ne(self.pad_idx)
+        log_probs   = torch.log_softmax(logits, dim=-1)
+        non_pad     = target.ne(self.pad_idx)
         safe_target = target.masked_fill(~non_pad, 0)
 
-        nll = -log_probs.gather(dim=1, index=safe_target.unsqueeze(1)).squeeze(1)
+        nll    = -log_probs.gather(dim=1, index=safe_target.unsqueeze(1)).squeeze(1)
         smooth = -log_probs.sum(dim=1) + log_probs[:, self.pad_idx]
-        loss = self.confidence * nll + (self.smoothing / (self.vocab_size - 1)) * smooth
+        loss   = self.confidence * nll + (self.smoothing / (self.vocab_size - 1)) * smooth
 
         return loss.masked_select(non_pad).sum() / non_pad.sum().clamp_min(1)
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   TRAINING LOOP  
+#   TRAINING LOOP
 # ══════════════════════════════════════════════════════════════════════
 
 def run_epoch(
@@ -161,49 +160,39 @@ def run_epoch(
     """
     Run one epoch of training or evaluation.
 
-    Args:
-        data_iter  : DataLoader yielding (src, tgt) batches of token indices.
-        model      : Transformer instance.
-        loss_fn    : LabelSmoothingLoss (or any nn.Module loss).
-        optimizer  : Optimizer (None during eval).
-        scheduler  : NoamScheduler instance (None during eval).
-        epoch_num  : Current epoch index (for logging).
-        is_train   : If True, perform backward pass and scheduler step.
-        device     : 'cpu' or 'cuda'.
-
     Returns:
         avg_loss : Average loss over the epoch (float).
-
     """
     model.train(is_train)
-    total_loss = 0.0
+    total_loss   = 0.0
     total_tokens = 0
-    pad_idx = getattr(loss_fn, "pad_idx", 1)
+    pad_idx      = getattr(loss_fn, "pad_idx", 1)
 
     with torch.set_grad_enabled(is_train):
         for src, tgt in data_iter:
             src = src.to(device)
             tgt = tgt.to(device)
 
-            tgt_in = tgt[:, :-1]
-            tgt_out = tgt[:, 1:]
+            tgt_in   = tgt[:, :-1]
+            tgt_out  = tgt[:, 1:]
             src_mask = make_src_mask(src, pad_idx)
             tgt_mask = make_tgt_mask(tgt_in, pad_idx)
 
             logits = model(src, tgt_in, src_mask, tgt_mask)
-            loss = loss_fn(logits.reshape(-1, logits.size(-1)), tgt_out.reshape(-1))
+            loss   = loss_fn(logits.reshape(-1, logits.size(-1)), tgt_out.reshape(-1))
 
             if is_train:
                 if optimizer is None:
                     raise ValueError("optimizer must be provided when is_train=True")
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
                 optimizer.step()
                 if scheduler is not None:
                     scheduler.step()
 
-            ntokens = tgt_out.ne(pad_idx).sum().item()
-            total_loss += loss.item() * max(ntokens, 1)
+            ntokens       = tgt_out.ne(pad_idx).sum().item()
+            total_loss   += loss.item() * max(ntokens, 1)
             total_tokens += ntokens
 
     avg_loss = total_loss / max(total_tokens, 1)
@@ -212,7 +201,7 @@ def run_epoch(
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   GREEDY DECODING  
+#   GREEDY DECODING
 # ══════════════════════════════════════════════════════════════════════
 
 def greedy_decode(
@@ -238,23 +227,21 @@ def greedy_decode(
 
     Returns:
         ys : Generated token indices, shape [1, out_len].
-             Includes start_symbol; stops at (and includes) end_symbol
-             or when max_len is reached.
-
     """
     model.eval()
-    src = src.to(device)
+    src      = src.to(device)
     src_mask = src_mask.to(device)
-    pad_idx = getattr(model, "tgt_pad_idx", 1)
+    pad_idx  = getattr(model, "tgt_pad_idx", 1)
 
     with torch.no_grad():
         memory = model.encode(src, src_mask)
-        ys = torch.full((1, 1), start_symbol, dtype=torch.long, device=device)
+        ys     = torch.full((1, 1), start_symbol, dtype=torch.long, device=device)
+
         for _ in range(max_len - 1):
-            tgt_mask = make_tgt_mask(ys, pad_idx)
-            logits = model.decode(memory, src_mask, ys, tgt_mask)
+            tgt_mask  = make_tgt_mask(ys, pad_idx)
+            logits    = model.decode(memory, src_mask, ys, tgt_mask)
             next_word = torch.argmax(logits[:, -1, :], dim=-1).view(1, 1)
-            ys = torch.cat([ys, next_word], dim=1)
+            ys        = torch.cat([ys, next_word], dim=1)
             if int(next_word.item()) == end_symbol:
                 break
 
@@ -262,7 +249,7 @@ def greedy_decode(
 
 
 # ══════════════════════════════════════════════════════════════════════
-#   BLEU EVALUATION  
+#   BLEU EVALUATION
 # ══════════════════════════════════════════════════════════════════════
 
 def evaluate_bleu(
@@ -275,36 +262,27 @@ def evaluate_bleu(
     """
     Evaluate translation quality with corpus-level BLEU score.
 
-    Args:
-        model           : Trained Transformer (in eval mode).
-        test_dataloader : DataLoader over the test split.
-                          Each batch yields (src, tgt) token-index tensors.
-        tgt_vocab       : Vocabulary object with idx_to_token mapping.
-                          Must support  tgt_vocab.itos[idx]  or
-                          tgt_vocab.lookup_token(idx).
-        device          : 'cpu' or 'cuda'.
-        max_len         : Max decode length per sentence.
-
     Returns:
         bleu_score : Corpus-level BLEU (float, range 0–100).
-
     """
     was_training = model.training
     model.eval()
 
-    pad_idx = _vocab_index(tgt_vocab, "<pad>", 1)
-    sos_idx = _vocab_index(tgt_vocab, "<sos>", 2)
-    eos_idx = _vocab_index(tgt_vocab, "<eos>", 3)
-    references = []
-    hypotheses = []
+    pad_idx      = _vocab_index(tgt_vocab, "<pad>", 1)
+    sos_idx      = _vocab_index(tgt_vocab, "<sos>", 2)
+    eos_idx      = _vocab_index(tgt_vocab, "<eos>", 3)
+    references   = []
+    hypotheses   = []
 
     with torch.no_grad():
         for src_batch, tgt_batch in test_dataloader:
             src_batch = src_batch.to(device)
             for i in range(src_batch.size(0)):
-                src = src_batch[i : i + 1]
+                src      = src_batch[i: i + 1]
                 src_mask = make_src_mask(src, pad_idx)
-                pred = greedy_decode(model, src, src_mask, max_len, sos_idx, eos_idx, device)
+                pred     = greedy_decode(
+                    model, src, src_mask, max_len, sos_idx, eos_idx, device
+                )
                 hypotheses.append(_tokens_from_indices(pred.squeeze(0).tolist(), tgt_vocab))
                 references.append(_tokens_from_indices(tgt_batch[i].tolist(), tgt_vocab))
 
@@ -315,7 +293,7 @@ def evaluate_bleu(
 
 
 # ══════════════════════════════════════════════════════════════════════
-# ❺  CHECKPOINT UTILITIES  (autograder loads your model from disk)
+#   CHECKPOINT UTILITIES
 # ══════════════════════════════════════════════════════════════════════
 
 def save_checkpoint(
@@ -325,44 +303,22 @@ def save_checkpoint(
     epoch: int,
     path: str = "checkpoint.pt",
 ) -> None:
-    """
-    Save model + optimiser + scheduler state to disk.
-
-    The autograder will call load_checkpoint to restore your model.
-    Do NOT change the keys in the saved dict.
-
-    Args:
-        model     : Transformer instance.
-        optimizer : Optimizer instance.
-        scheduler : NoamScheduler instance.
-        epoch     : Current epoch number.
-        path      : File path to save to (default 'checkpoint.pt').
-
-    Saves a dict with keys:
-        'epoch', 'model_state_dict', 'optimizer_state_dict',
-        'scheduler_state_dict', 'model_config'
-
-    model_config must contain all kwargs needed to reconstruct
-    Transformer(**model_config), e.g.:
-        {'src_vocab_size': ..., 'tgt_vocab_size': ...,
-         'd_model': ..., 'N': ..., 'num_heads': ...,
-         'd_ff': ..., 'dropout': ...}
-    """
+    """Save model + optimiser + scheduler state to disk."""
     model_config = {
         "src_vocab_size": model.src_vocab_size,
         "tgt_vocab_size": model.tgt_vocab_size,
-        "d_model": model.d_model,
-        "N": model.N,
-        "num_heads": model.num_heads,
-        "d_ff": model.d_ff,
-        "dropout": model.dropout_p,
+        "d_model":        model.d_model,
+        "N":              model.N,
+        "num_heads":      model.num_heads,
+        "d_ff":           model.d_ff,
+        "dropout":        model.dropout_p,
     }
     checkpoint = {
-        "epoch": epoch,
-        "model_state_dict": model.state_dict(),
+        "epoch":               epoch,
+        "model_state_dict":    model.state_dict(),
         "optimizer_state_dict": optimizer.state_dict() if optimizer is not None else None,
         "scheduler_state_dict": scheduler.state_dict() if scheduler is not None else None,
-        "model_config": model_config,
+        "model_config":        model_config,
     }
     if hasattr(model, "src_vocab") and hasattr(model, "tgt_vocab"):
         checkpoint["src_vocab"] = model.src_vocab
@@ -380,23 +336,12 @@ def load_checkpoint(
     optimizer: Optional[torch.optim.Optimizer] = None,
     scheduler=None,
 ) -> int:
-    """
-    Restore model (and optionally optimizer/scheduler) state from disk.
-
-    Args:
-        path      : Path to checkpoint file saved by save_checkpoint.
-        model     : Uninitialised Transformer with matching architecture.
-        optimizer : Optimizer to restore (pass None to skip).
-        scheduler : Scheduler to restore (pass None to skip).
-
-    Returns:
-        epoch : The epoch at which the checkpoint was saved (int).
-
-    """
+    """Restore model (and optionally optimizer/scheduler) state from disk."""
     try:
         checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     except TypeError:
         checkpoint = torch.load(path, map_location="cpu")
+
     model.load_state_dict(checkpoint["model_state_dict"])
 
     if optimizer is not None and checkpoint.get("optimizer_state_dict") is not None:
@@ -414,50 +359,31 @@ def load_checkpoint(
 def run_training_experiment() -> None:
     """
     Set up and run the full training experiment.
-
-    Steps:
-        1. Init W&B:   wandb.init(project="da6401-a3", config={...})
-        2. Build dataset / vocabs from dataset.py
-        3. Create DataLoaders for train / val splits
-        4. Instantiate Transformer with hyperparameters from config
-        5. Instantiate Adam optimizer (β1=0.9, β2=0.98, ε=1e-9)
-        6. Instantiate NoamScheduler(optimizer, d_model, warmup_steps=4000)
-        7. Instantiate LabelSmoothingLoss(vocab_size, pad_idx, smoothing=0.1)
-        8. Training loop:
-               for epoch in range(num_epochs):
-                   run_epoch(train_loader, model, loss_fn,
-                             optimizer, scheduler, epoch, is_train=True)
-                   run_epoch(val_loader, model, loss_fn,
-                             None, None, epoch, is_train=False)
-                   save_checkpoint(model, optimizer, scheduler, epoch)
-        9. Final BLEU on test set:
-               bleu = evaluate_bleu(model, test_loader, tgt_vocab)
-               wandb.log({'test_bleu': bleu})
     """
     import wandb
     from dataset import Multi30kDataset
     from lr_scheduler import NoamScheduler
 
     config = {
-        "batch_size": 32,
-        "num_epochs": 10,
-        "d_model": 512,
-        "N": 6,
-        "num_heads": 8,
-        "d_ff": 2048,
-        "dropout": 0.1,
-        "warmup_steps": 4000,
-        "smoothing": 0.1,
-        "checkpoint_path": "checkpoint.pt",
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
+        "batch_size":       32,
+        "num_epochs":       10,
+        "d_model":          512,
+        "N":                6,
+        "num_heads":        8,
+        "d_ff":             2048,
+        "dropout":          0.1,
+        "warmup_steps":     4000,
+        "smoothing":        0.1,
+        "checkpoint_path":  "checkpoint.pt",
+        "device":           "cuda" if torch.cuda.is_available() else "cpu",
     }
 
     run = wandb.init(project="da6401-a3", config=config)
     config.update(dict(wandb.config))
 
     train_dataset = Multi30kDataset(split="train")
-    val_dataset = Multi30kDataset(split="validation")
-    test_dataset = Multi30kDataset(split="test")
+    val_dataset   = Multi30kDataset(split="validation")
+    test_dataset  = Multi30kDataset(split="test")
 
     train_loader = DataLoader(
         train_dataset,
@@ -489,9 +415,16 @@ def run_training_experiment() -> None:
         load_weights=False,
         load_resources=False,
     ).to(config["device"])
-    model.src_vocab = train_dataset.src_vocab
-    model.tgt_vocab = train_dataset.tgt_vocab
+
+    # Attach vocab & special-token ids to model (needed by infer() and greedy_decode())
+    model.src_vocab   = train_dataset.src_vocab
+    model.tgt_vocab   = train_dataset.tgt_vocab
+    model.src_pad_idx = train_dataset.pad_idx
     model.tgt_pad_idx = train_dataset.pad_idx
+    model.src_sos_idx = train_dataset.sos_idx
+    model.src_eos_idx = train_dataset.eos_idx
+    model.tgt_sos_idx = train_dataset.sos_idx
+    model.tgt_eos_idx = train_dataset.eos_idx
 
     optimizer = torch.optim.Adam(
         model.parameters(),
@@ -512,10 +445,12 @@ def run_training_experiment() -> None:
 
     for epoch in range(config["num_epochs"]):
         train_loss = run_epoch(
-            train_loader, model, loss_fn, optimizer, scheduler, epoch, True, config["device"]
+            train_loader, model, loss_fn, optimizer, scheduler,
+            epoch, True, config["device"]
         )
         val_loss = run_epoch(
-            val_loader, model, loss_fn, None, None, epoch, False, config["device"]
+            val_loader, model, loss_fn, None, None,
+            epoch, False, config["device"]
         )
         wandb.log({"epoch": epoch, "train_loss": train_loss, "val_loss": val_loss})
         save_checkpoint(model, optimizer, scheduler, epoch, config["checkpoint_path"])
